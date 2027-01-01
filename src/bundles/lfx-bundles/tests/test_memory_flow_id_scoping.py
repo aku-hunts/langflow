@@ -540,3 +540,52 @@ class TestCugaGetMemoryDataIntegration:
 
         assert result == []
         mock_get.assert_not_awaited()
+
+class TestExternalMemorySenderFiltering:
+    """External-memory retrieval should filter sender types before applying its limit."""
+
+    @pytest.mark.asyncio
+    async def test_sender_filter_is_applied_before_message_limit(self):
+        component = _build_component(flow_id=None)
+        component.set(memory=SimpleNamespace(
+            session_id=None,
+            context_id=None,
+            aget_messages=AsyncMock(return_value=[
+                SimpleNamespace(type="User", id="user-1"),
+                SimpleNamespace(type="AI", id="ai-1"),
+                SimpleNamespace(type="User", id="user-2"),
+                SimpleNamespace(type="AI", id="ai-2"),
+                SimpleNamespace(type="User", id="user-3"),
+            ]),
+        ), sender_type="User", n_messages=2, order="Ascending")
+
+        with patch(
+            "lfx.components.models_and_agents.memory.Message.from_lc_message",
+            side_effect=lambda message: message,
+        ):
+            result = await component.retrieve_messages()
+
+        assert [message.id for message in result] == ["user-2", "user-3"]
+
+    @pytest.mark.asyncio
+    async def test_descending_order_returns_latest_matching_messages_first(self):
+        component = _build_component(flow_id=None)
+        component.set(memory=SimpleNamespace(
+            session_id=None,
+            context_id=None,
+            aget_messages=AsyncMock(return_value=[
+                SimpleNamespace(type="User", id="user-1"),
+                SimpleNamespace(type="AI", id="ai-1"),
+                SimpleNamespace(type="User", id="user-2"),
+                SimpleNamespace(type="AI", id="ai-2"),
+                SimpleNamespace(type="User", id="user-3"),
+            ]),
+        ), sender_type="User", n_messages=2, order="Descending")
+
+        with patch(
+            "lfx.components.models_and_agents.memory.Message.from_lc_message",
+            side_effect=lambda message: message,
+        ):
+            result = await component.retrieve_messages()
+
+        assert [message.id for message in result] == ["user-3", "user-2"]
